@@ -1,56 +1,198 @@
-<p align='center'><img src="https://user-images.githubusercontent.com/71534600/255708800-55bf5018-e8f7-4af3-9829-faa9acdf153c.png" width=500 /></p>
+# Hydra Bot v2.0 - Production Grade Discord Bot
 
-# Hydra Mass DM
-> A mass DM discord bot which you can use to mass DM, single DM, spam an user, or nuke the server.
+> A complete rewrite from ground up with modern best practices, security hardening, and professional code quality.
 
-Support server : [https://discord.gg/R5ab7AXpJu](https://discord.gg/4TyqkDXtBa)
+## 🚀 Features
 
-## Disclaimer
-This tool was made for educational purposes only and self learning. The developer is not responsible for bad actions that originate from this tool. Publishing this tool under your name will result in a DMCA takedown. You can distribute copies of it, but just don't change the code as if it was your own.
+- **Modern Architecture**: Cog-based command system (discord.py 2.0+)
+- **Security First**: Environment-based config, no hardcoded tokens
+- **Database-Backed**: SQLite whitelist with proper async handling
+- **Structured Logging**: File rotation, debug logs, audit trails
+- **Type Hints**: Full typing for IDE support and code clarity
+- **Error Handling**: Comprehensive exception management with graceful fallbacks
+- **Rate Limiting**: Built-in cooldowns and Discord API compliance
+- **Modular**: Commands organized into logical cogs (messaging, moderation, admin)
 
-## Features
-- Mass DM
-- DM a single user
-- Spam a single user
-- Nuke the server
-- Grant admin to users
-- Change nickname of users
+## 📋 Requirements
 
-## Installation
+- Python 3.10+
+- discord.py 2.3+
+- python-dotenv
 
-You can download this as zip, or the tool can be installed following those steps:
+## 🔧 Installation
 
-Create a new folder anywhere you'd like, then open a command prompt or powershell inside of it. Then [install git](https://git-scm.com/book/en/v2/Getting-Started-The-Command-Line) if you don't already have it.
+```bash
+# Clone repository
+git clone https://github.com/yasin314/hydra-mass-dm.git
+cd hydra-mass-dm
 
-Then type this command:
+# Install dependencies
+make install
 
-```git clone https://github.com/Riot-Byte/hydra-mass-dm.git```
+# Create .env from example
+cp .env.example .env
 
-Now do `cd hydra-mass-dm`
+# Edit .env with your config
+# nano .env
+```
 
-After doing all the steps above, you can now run `build_bot.bat`
+## ⚙️ Configuration
 
-1. **Warnings**
+Create a `.env` file in the root directory:
 
-![image](https://github.com/Riot-Byte/hydra-mass-dm/assets/71534600/94ba199e-0fc3-47da-835a-ffa60f5c0aa0)
+```env
+# Discord Bot Configuration
+DISCORD_BOT_TOKEN=your_bot_token_here
+COMMAND_PREFIX=!
+GUILD_ID=123456789
+LOG_LEVEL=INFO
+MAX_SPAM_MESSAGES=50
+RATE_LIMIT_COOLDOWN=2
+DB_PATH=bot_data/whitelist.db
+```
 
-When you have checked all of these 3 warnings, continue.
+### Getting Your Bot Token
 
-2. **Setup**
+1. Go to [Discord Developer Portal](https://discord.com/developers/applications)
+2. Create a new application
+3. Go to "Bot" and click "Add Bot"
+4. Copy the token and paste into `.env`
+5. Enable these **Privileged Gateway Intents**:
+   - Message Content Intent
+   - Server Members Intent
 
-Now you will need to get the prefix of the bot, for example something simpler like `!` or `.` could work, but it is personal preference.
-Then, you will need the bot token. For this, go to https://discord.com/developers/ and create a new application. After that, go to "Bot" and build a bot. Copy its token after that, then insert it in the console.
+## 🏃 Running the Bot
 
-![image](https://github.com/Riot-Byte/hydra-mass-dm/assets/71534600/5f038701-666d-41a5-8d13-c1ee44ed671e)
+```bash
+# Using Makefile
+make run
 
-Also ensure that your privileged gateway intents are all enabled ^
+# Or directly
+python run.py
 
-You will then need the user ID of everyone you want to allow using your mass DM bot.
+# Or with asyncio loop
+python main.py
+```
 
-![image](https://github.com/Riot-Byte/hydra-mass-dm/assets/71534600/50ae851a-9f21-4e1f-928f-99003308bd0e)
+## 📚 Commands
 
-Go to Settings > Advanced > Turn on Developer Mode. Then, copy the user IDs of everyone you want to whitelist and separate it by a comma, like 1,2,3. If you only want yourself to use the bot, only put your user ID.
+### Messaging
 
-Now for the guild ID, you will need to go to the default/main guild you want to spam, right click it, and Copy Server ID. Then put it in the console. (the bot will be using that guild by default when you DM it)
+```
+!massdm <message>                    - Send message to all members
+!dm <@user> <message>                - DM a specific member
+!spamuser <@user> <amount> <message> - Spam a member (max 50)
+```
 
-Then you can confirm the build. Type `help` for a list of available commands, with your specified prefix, for example `%help`.
+### Moderation
+
+```
+!changenick all <nickname>           - Change all nicknames
+!changenick <@user> <nickname>       - Change specific nickname
+!grantadmin all                      - Grant admin to all
+!grantadmin <@user>                  - Grant admin to specific user
+```
+
+### Info
+
+```
+!help                                - Show all commands
+!botinfo                             - Bot information
+!whitelist add <@user>               - Add user to whitelist (owner only)
+```
+
+## 🔐 Security Improvements (v2.0)
+
+✅ Environment-based secrets (no hardcoded tokens)
+✅ Database-backed whitelist (not plaintext files)
+✅ Async/await for proper concurrency
+✅ Permission validation before operations
+✅ Proper error handling and logging
+✅ Rate limiting to prevent API abuse
+✅ Owner-only commands for sensitive operations
+✅ Type hints for code safety
+✅ Structured logging with audit trails
+✅ Discord.py 2.0+ with modern API
+
+## 📊 Logging
+
+Logs are stored in `logs/` directory with automatic rotation:
+
+- `bot.log` - Main bot events
+- `messaging.log` - DM operations
+- `moderation.log` - Moderation commands
+- `admin.log` - Admin operations
+- `database.log` - Database operations
+
+View logs:
+
+```bash
+tail -f logs/bot.log
+```
+
+## 🛠️ Development
+
+```bash
+# Install dev dependencies
+make dev
+
+# Format code
+make format
+
+# Run linters
+make lint
+
+# Run tests
+make test
+
+# Clean up
+make clean
+```
+
+## 📁 Project Structure
+
+```
+hydra-bot/
+├── main.py              # Bot core with cog loader
+├── run.py               # Entry point
+├── config.py            # Configuration management
+├── database.py          # SQLite wrapper
+├── logger_config.py     # Logging setup
+├── cogs/
+│   ├── messaging.py     # DM/spam commands
+│   ├── moderation.py    # Nickname/admin commands
+│   └── admin.py         # Admin/info commands
+├── logs/                # Application logs
+├── bot_data/            # Database files
+├── .env.example         # Configuration template
+├── requirements.txt     # Dependencies
+├── pyproject.toml       # Build config
+└── Makefile             # Development tasks
+```
+
+## ⚠️ Disclaimer
+
+This tool is for educational purposes only. Users are responsible for complying with Discord's Terms of Service. Unauthorized access to or disruption of Discord services is prohibited.
+
+## 📝 Changelog
+
+### v2.0.0
+
+- Complete rewrite with discord.py 2.3+
+- Cog-based architecture
+- Environment configuration
+- SQLite database for whitelist
+- Structured logging with rotation
+- Full type hints
+- Proper async/await patterns
+- Comprehensive error handling
+- Rate limiting
+- Production-ready code quality
+
+### v1.0.0
+
+- Initial release
+
+## 📄 License
+
+Educational use only. See LICENSE file.
