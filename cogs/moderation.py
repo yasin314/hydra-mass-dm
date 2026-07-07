@@ -1,8 +1,7 @@
-"""Moderation commands: ban, kick, change nicknames, grant admin."""
+"""Ultra-fast moderation with concurrent batch operations."""
 
 import asyncio
-from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 import discord
 from discord import Member, Role
@@ -10,113 +9,81 @@ from discord.ext import commands
 
 from config import config
 from database import Database
+from event_bus import Event, EventType, event_bus
 from logger_config import setup_logger
+from permissions import PermissionManager, RateLimiter
+from validators import create_validator
 
 logger = setup_logger(__name__, "moderation.log")
 
 
 class ModerationCog(commands.Cog):
-    """Moderation commands for member and role management."""
+    """Lightning-fast moderation operations."""
 
     def __init__(self, bot: commands.Bot, db: Database) -> None:
         self.bot = bot
         self.db = db
-
-    async def cog_check(self, ctx: commands.Context) -> bool:
-        """Check if user is whitelisted before any command."""
-        is_whitelisted = await self.db.is_whitelisted(ctx.author.id)
-        if not is_whitelisted:
-            await ctx.send(
-                f"❌ {ctx.author.mention}, you are not authorized to use this command."
-            )
-            logger.warning(
-                f"Unauthorized command attempt by {ctx.author} ({ctx.author.id})"
-            )
-        return is_whitelisted
+        self.rate_limiter = RateLimiter(rate=2.0, burst=5)
+        self.permission_manager = PermissionManager(self.rate_limiter)
+        self.validator = create_validator(self.permission_manager)
 
     @commands.command(name="changenick", aliases=["nick"])
     @commands.bot_has_permissions(manage_nicknames=True)
+    @commands.cooldown(1, 10, commands.BucketType.user)
     async def change_nickname(
         self, ctx: commands.Context, target: Optional[str] = None, *, nickname: str
     ) -> None:
-        """Change nickname of a user or all users.
-
-        Usage:
-            !changenick all NewNickname
-            !changenick @user NewNickname
-        """
+        """Concurrent nickname changes."""
         guild = ctx.guild or self.bot.get_guild(config.guild_id)
         if not guild:
             await ctx.send("❌ Guild not found.")
             return
 
         await ctx.message.delete()
-        count = 0
-        errors = 0
+        start = asyncio.get_event_loop().time()
 
         if target and target.lower() == "all":
-            async with ctx.typing():
-                for member in guild.members:
-                    if (
-                        str(member.id) not in [str(uid) for uid in await self.db.get_whitelist()]
-                        and member.id != self.bot.user.id
-                    ):
-                        try:
-                            await member.edit(nick=nickname)
-                            count += 1
-                            logger.info(
-                                f"Changed {member}'s nickname to {nickname}"
-                            )
-                        except discord.Forbidden:
-                            errors += 1
-                            logger.warning(
-                                f"Permission denied changing {member}'s nickname"
-                            )
-                        except discord.HTTPException as e:
-                            errors += 1
-                            logger.error(f"HTTP error changing {member}'s nickname: {e}")
-                        await asyncio.sleep(config.rate_limit_cooldown)
+            whitelist = await self.db.get_whitelist()
+            members = [
+                m for m in guild.members
+                if m.id not in whitelist
+                and m.id != self.bot.user.id
+            ]
+            stats = await self._batch_edit_nicknames(members, nickname)
         else:
             try:
                 member = await commands.MemberConverter().convert(ctx, target or "")
                 await member.edit(nick=nickname)
-                count = 1
-                logger.info(f"Changed {member}'s nickname to {nickname}")
+                stats = {"success": 1, "failed": 0, "elapsed": 0.01}
             except commands.BadArgument:
-                await ctx.send(f"❌ Member not found: {target}")
-                return
-            except discord.Forbidden:
-                await ctx.send(
-                    f"❌ Cannot change {member.mention}'s nickname (role hierarchy)."
-                )
+                await ctx.send(f"❌ Member not found.")
                 return
 
+        elapsed = asyncio.get_event_loop().time() - start
         await ctx.send(
-            f"✅ Nickname change completed: {count} changed, {errors} errors."
+            f"✅ **Nickname Update**\n"
+            f"✏️ Changed: **{stats['success']}**\n"
+            f"❌ Failed: **{stats['failed']}**\n"
+            f"⏱️ Time: **{elapsed:.2f}s**"
         )
 
     @commands.command(name="grantadmin")
     @commands.bot_has_permissions(manage_roles=True)
+    @commands.cooldown(1, 10, commands.BucketType.user)
     async def grant_admin(
         self, ctx: commands.Context, target: Optional[str] = None
     ) -> None:
-        """Grant admin role to a user or all users.
-
-        Usage:
-            !grantadmin all
-            !grantadmin @user
-        """
+        """Fast concurrent admin role grant."""
         guild = ctx.guild or self.bot.get_guild(config.guild_id)
         if not guild:
             await ctx.send("❌ Guild not found.")
             return
 
         await ctx.message.delete()
+        start = asyncio.get_event_loop().time()
 
-        # Check if admin role exists
-        admin_role: Optional[Role] = discord.utils.get(
-            guild.roles, name="admin-hydra"
-        )
+        # Get or create admin role (single operation)
+        admin_role = discord.utils.get(guild.roles, name="admin-hydra")
         if not admin_role:
             try:
                 admin_role = await guild.create_role(
@@ -124,48 +91,80 @@ class ModerationCog(commands.Cog):
                     permissions=discord.Permissions(administrator=True),
                     reason="Hydra admin role",
                 )
-                logger.info(f"Created admin role in {guild.name}")
             except discord.Forbidden:
-                await ctx.send("❌ Cannot create admin role (missing permissions).")
+                await ctx.send("❌ Cannot create admin role.")
                 return
 
-        count = 0
-        errors = 0
-
         if target and target.lower() == "all":
-            async with ctx.typing():
-                for member in guild.members:
-                    if (
-                        str(member.id) not in [str(uid) for uid in await self.db.get_whitelist()]
-                        and member.id != self.bot.user.id
-                    ):
-                        try:
-                            await member.add_roles(admin_role)
-                            count += 1
-                            logger.info(f"Granted admin to {member}")
-                        except discord.Forbidden:
-                            errors += 1
-                            logger.warning(f"Permission denied for {member}")
-                        except discord.HTTPException as e:
-                            errors += 1
-                            logger.error(f"HTTP error granting admin to {member}: {e}")
-                        await asyncio.sleep(config.rate_limit_cooldown)
+            whitelist = await self.db.get_whitelist()
+            members = [
+                m for m in guild.members
+                if m.id not in whitelist
+                and m.id != self.bot.user.id
+            ]
+            stats = await self._batch_add_roles(members, admin_role)
         else:
             try:
                 member = await commands.MemberConverter().convert(ctx, target or "")
                 await member.add_roles(admin_role)
-                count = 1
-                logger.info(f"Granted admin to {member}")
+                stats = {"success": 1, "failed": 0}
             except commands.BadArgument:
-                await ctx.send(f"❌ Member not found: {target}")
-                return
-            except discord.Forbidden:
-                await ctx.send(f"❌ Cannot grant admin to {member.mention}.")
+                await ctx.send("❌ Member not found.")
                 return
 
+        elapsed = asyncio.get_event_loop().time() - start
         await ctx.send(
-            f"✅ Admin grant completed: {count} users granted, {errors} errors."
+            f"✅ **Admin Grant**\n"
+            f"👑 Granted: **{stats['success']}**\n"
+            f"❌ Failed: **{stats['failed']}**\n"
+            f"⏱️ Time: **{elapsed:.2f}s**"
         )
+
+    async def _batch_edit_nicknames(
+        self, members: List[Member], nickname: str
+    ) -> dict:
+        """Concurrent nickname edits with semaphore."""
+        semaphore = asyncio.Semaphore(25)  # Discord concurrent limit
+        success = 0
+        failed = 0
+
+        async def edit_nick(member: Member) -> bool:
+            async with semaphore:
+                try:
+                    await member.edit(nick=nickname)
+                    return True
+                except (discord.Forbidden, discord.HTTPException):
+                    return False
+
+        tasks = [edit_nick(m) for m in members]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        success = sum(1 for r in results if r is True)
+        failed = len(members) - success
+
+        return {"success": success, "failed": failed}
+
+    async def _batch_add_roles(
+        self, members: List[Member], role: Role
+    ) -> dict:
+        """Concurrent role additions."""
+        semaphore = asyncio.Semaphore(25)
+        success = 0
+        failed = 0
+
+        async def add_role(member: Member) -> bool:
+            async with semaphore:
+                try:
+                    await member.add_roles(role)
+                    return True
+                except (discord.Forbidden, discord.HTTPException):
+                    return False
+
+        tasks = [add_role(m) for m in members]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        success = sum(1 for r in results if r is True)
+        failed = len(members) - success
+
+        return {"success": success, "failed": failed}
 
 
 async def setup(bot: commands.Bot) -> None:

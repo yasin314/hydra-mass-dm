@@ -1,4 +1,4 @@
-"""Admin commands for whitelist management and bot info."""
+"""Modern admin & info commands."""
 
 import discord
 from discord.ext import commands
@@ -10,7 +10,7 @@ logger = setup_logger(__name__, "admin.log")
 
 
 class AdminCog(commands.Cog):
-    """Admin and info commands."""
+    """Admin & info commands."""
 
     def __init__(self, bot: commands.Bot, db: Database) -> None:
         self.bot = bot
@@ -21,65 +21,55 @@ class AdminCog(commands.Cog):
     async def manage_whitelist(
         self, ctx: commands.Context, action: str, member: discord.Member
     ) -> None:
-        """Manage whitelist (owner only).
-
-        Usage:
-            !whitelist add @user
-            !whitelist add @user
-        """
+        """Add user to whitelist."""
         if action.lower() == "add":
             success = await self.db.add_whitelist_user(member.id, str(member))
-            if success:
-                await ctx.send(f"✅ Added {member.mention} to whitelist.")
-            else:
-                await ctx.send(f"❌ Failed to add {member.mention} to whitelist.")
+            msg = f"✅ Added {member.mention}" if success else f"❌ Failed"
+            await ctx.send(msg)
         else:
-            await ctx.send("❌ Unknown action. Use 'add'.")
+            await ctx.send("❌ Unknown action.")
 
     @commands.command(name="botinfo")
     async def bot_info(self, ctx: commands.Context) -> None:
-        """Display bot information."""
+        """Bot info embed."""
         embed = discord.Embed(
-            title="🤖 Hydra Bot Info",
-            color=discord.Color.blue(),
+            title="🤖 Hydra Bot v2.0",
+            description="Production-grade Discord bot",
+            color=discord.Color.blurple(),
         )
-        embed.add_field(name="Version", value="2.0.0", inline=False)
-        embed.add_field(name="Latency", value=f"{self.bot.latency * 1000:.0f}ms")
-        embed.add_field(name="Guilds", value=len(self.bot.guilds))
-        embed.set_footer(text="Production-grade Discord bot")
+        embed.add_field(name="⚙️ Prefix", value=f"`{self.bot.command_prefix}`")
+        embed.add_field(name="🔗 Guilds", value=f"`{len(self.bot.guilds)}`")
+        embed.add_field(name="⚡ Latency", value=f"`{self.bot.latency*1000:.0f}ms`")
+        embed.add_field(name="🎮 Status", value="✅ Online")
+        embed.set_footer(text="Modern async architecture")
         await ctx.send(embed=embed)
 
     @commands.command(name="help")
     async def help_command(self, ctx: commands.Context) -> None:
-        """Display help information."""
+        """Help embed."""
         embed = discord.Embed(
-            title="📖 Hydra Bot Commands",
-            description="All available commands:",
+            title="📚 Hydra Commands",
             color=discord.Color.green(),
         )
         embed.add_field(
-            name="Messaging",
-            value="`!massdm <msg>` - Mass DM all members\n"
-            "`!dm <user> <msg>` - DM a specific user\n"
-            "`!spamuser <user> <amount> <msg>` - Spam a user",
+            name="💬 Messaging",
+            value="`!massdm <msg>` • `!dm <user> <msg>` • `!spamuser <user> <n> <msg>`",
             inline=False,
         )
         embed.add_field(
-            name="Moderation",
-            value="`!changenick [all|@user] <name>` - Change nicknames\n"
-            "`!grantadmin [all|@user]` - Grant admin role",
+            name="🛡️ Moderation",
+            value="`!changenick [all|@user] <name>` • `!grantadmin [all|@user]`",
             inline=False,
         )
         embed.add_field(
-            name="Info",
-            value="`!help` - Show this message\n"
-            "`!botinfo` - Bot information",
+            name="ℹ️ Info",
+            value="`!help` • `!botinfo` • `!whitelist add <@user>`",
             inline=False,
         )
         await ctx.send(embed=embed)
 
 
 async def setup(bot: commands.Bot) -> None:
-    """Load the cog."""
+    """Load cog."""
     db = Database()
     await bot.add_cog(AdminCog(bot, db))
